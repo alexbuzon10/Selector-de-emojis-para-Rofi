@@ -2,11 +2,14 @@
 
 import glob
 import html
+import importlib.util
 import os
 import re
 import socket
 import subprocess
 import sys
+from functools import lru_cache
+from pathlib import Path
 
 import gi
 
@@ -18,17 +21,22 @@ from gi.repository import Gdk, GLib, Gtk, GtkLayerShell
 
 
 SOCKET_PATH = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "emoji-picker.sock")
+LANGUAGE = os.environ.get("EMOJI_PICKER_LANGUAGE", os.environ.get("LANG", "en")).lower()
+
+
+def translated(english, spanish):
+    return spanish if LANGUAGE.startswith("es") else english
 
 CATEGORIES = (
-    ("󰱱", "Caras y emociones", "emojis_smileys_emotion"),
-    ("󰀉", "Personas y cuerpo", "emojis_people_body"),
-    ("󰏩", "Animales y naturaleza", "emojis_animals_nature"),
-    ("󰉚", "Comida y bebida", "emojis_food_drink"),
-    ("󰒸", "Actividades", "emojis_activities"),
-    ("󰀝", "Viajes y lugares", "emojis_travel_places"),
-    ("󰌵", "Objetos", "emojis_objects"),
-    ("󰠱", "Símbolos", "emojis_symbols"),
-    ("󰈻", "Banderas", "emojis_flags"),
+    ("󰱱", translated("Faces & emotions", "Caras y emociones"), "emojis_smileys_emotion"),
+    ("󰀉", translated("People & body", "Personas y cuerpo"), "emojis_people_body"),
+    ("󰏩", translated("Animals & nature", "Animales y naturaleza"), "emojis_animals_nature"),
+    ("󰉚", translated("Food & drink", "Comida y bebida"), "emojis_food_drink"),
+    ("󰒸", translated("Activities", "Actividades"), "emojis_activities"),
+    ("󰀝", translated("Travel & places", "Viajes y lugares"), "emojis_travel_places"),
+    ("󰌵", translated("Objects", "Objetos"), "emojis_objects"),
+    ("󰠱", translated("Symbols", "Símbolos"), "emojis_symbols"),
+    ("󰈻", translated("Flags", "Banderas"), "emojis_flags"),
 )
 
 CSS = b"""
@@ -92,15 +100,49 @@ scrollbar slider {
 """
 
 
-def load_emojis(file_stem):
+def find_data_directories():
+    candidates = []
+    custom_dir = os.environ.get("ROFIMOJI_DATA_DIR")
+    if custom_dir:
+        candidates.append(Path(custom_dir).expanduser())
+
+    picker_spec = importlib.util.find_spec("picker")
+    if picker_spec and picker_spec.origin:
+        candidates.append(Path(picker_spec.origin).parent / "data")
+
     patterns = (
-        f"/usr/lib/python*/site-packages/picker/data/{file_stem}.csv",
-        f"/usr/lib/python*/site-packages/picker/data/additional/{file_stem}.csv",
+        "/usr/lib/python*/site-packages/picker/data",
+        "/usr/lib/python*/dist-packages/picker/data",
+        "/usr/local/lib/python*/site-packages/picker/data",
+        str(Path.home() / ".local/lib/python*/site-packages/picker/data"),
+        str(Path.home() / ".local/share/pipx/venvs/rofimoji/lib/python*/site-packages/picker/data"),
+        "/usr/share/rofimoji/data",
+        "/usr/local/share/rofimoji/data",
+        str(Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "rofimoji/data"),
     )
+    for pattern in patterns:
+        candidates.extend(Path(path) for path in glob.glob(pattern))
+
+    unique = []
+    for candidate in candidates:
+        if candidate.is_dir() and candidate not in unique:
+            unique.append(candidate)
+    return unique
+
+
+@lru_cache(maxsize=None)
+def load_emojis(file_stem):
     entries = []
     seen = set()
-    for pattern in patterns:
-        for path in glob.glob(pattern):
+    for data_dir in find_data_directories():
+        paths = [
+            data_dir / f"{file_stem}.csv",
+            data_dir / "additional" / f"{file_stem}.csv",
+            *data_dir.glob(f"{file_stem}*.additional.csv"),
+        ]
+        for path in paths:
+            if not path.is_file():
+                continue
             with open(path, encoding="utf-8") as source:
                 for raw_line in source:
                     line = raw_line.strip()
@@ -119,11 +161,16 @@ def load_emojis(file_stem):
 
 class EmojiPicker(Gtk.Window):
     def __init__(self):
-        super().__init__(title="Selector de emojis")
+        super().__init__(title=translated("Emoji picker", "Selector de emojis"))
         self.set_default_size(650, 510)
         self.set_resizable(False)
         self.connect("key-press-event", self.on_key_press)
         self.connect("delete-event", self.on_close_request)
+
+        if not any(load_emojis(file_stem) for _, _, file_stem in CATEGORIES):
+            raise RuntimeError(
+                "Rofimoji emoji data was not found. Install rofimoji or set ROFIMOJI_DATA_DIR."
+            )
 
         GtkLayerShell.init_for_window(self)
         GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)

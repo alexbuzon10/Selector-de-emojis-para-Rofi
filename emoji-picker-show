@@ -3,6 +3,12 @@
 runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
 socket_path="$runtime_dir/emoji-picker.sock"
 picker_command="${EMOJI_PICKER_COMMAND:-$HOME/.local/bin/emoji-picker}"
+netcat_command="$(command -v nc || command -v ncat || true)"
+
+if [[ -z "$netcat_command" ]]; then
+    printf 'emoji-picker-show: nc or ncat is required\n' >&2
+    exit 1
+fi
 
 if [[ ! -S "$socket_path" ]]; then
     setsid -f "$picker_command" --daemon
@@ -12,4 +18,4 @@ if [[ ! -S "$socket_path" ]]; then
     done
 fi
 
-[[ -S "$socket_path" ]] && printf 'show' | nc -U "$socket_path"
+[[ -S "$socket_path" ]] && printf 'show' | "$netcat_command" -U "$socket_path"
