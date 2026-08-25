@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+
+runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
+socket_path="$runtime_dir/emoji-picker.sock"
+picker_command="${EMOJI_PICKER_COMMAND:-$HOME/.local/bin/emoji-picker}"
+
+if [[ ! -S "$socket_path" ]]; then
+    setsid -f "$picker_command" --daemon
+    for _attempt in {1..60}; do
+        [[ -S "$socket_path" ]] && break
+        sleep 0.05
+    done
+fi
+
+[[ -S "$socket_path" ]] && printf 'show' | nc -U "$socket_path"
