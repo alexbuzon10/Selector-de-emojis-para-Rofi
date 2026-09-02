@@ -174,7 +174,7 @@ class EmojiPicker(Gtk.Window):
 
         GtkLayerShell.init_for_window(self)
         GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
-        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
         GtkLayerShell.set_namespace(self, "emoji-picker")
 
         provider = Gtk.CssProvider()
@@ -283,20 +283,7 @@ class EmojiPicker(Gtk.Window):
             self.set_active_category(visible_category)
 
     def insert_emoji(self, _button, emoji):
-        # Cede el teclado a la ventana que estaba activa, escribe el emoji y
-        # recupera el foco sin cerrar el selector.
-        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
-
-        def type_emoji():
-            subprocess.run(["wtype", emoji], check=False)
-            GLib.timeout_add(80, enable_picker_keyboard)
-            return GLib.SOURCE_REMOVE
-
-        def enable_picker_keyboard():
-            GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.EXCLUSIVE)
-            return GLib.SOURCE_REMOVE
-
-        GLib.timeout_add(120, type_emoji)
+        subprocess.run(["wtype", emoji], check=False)
 
     def on_key_press(self, _widget, event):
         if event.keyval == Gdk.KEY_Escape:
@@ -315,9 +302,15 @@ class EmojiPicker(Gtk.Window):
         return True
 
     def show_picker(self):
-        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
         self.show_all()
         self.present()
+
+    def toggle_picker(self):
+        if self.get_visible():
+            self.hide()
+        else:
+            self.show_picker()
 
 
 def contact_running_picker(message):
@@ -346,8 +339,8 @@ def create_control_socket(picker):
         connection, _address = server.accept()
         with connection:
             command = connection.recv(32).decode(errors="ignore").strip()
-        if command == "show":
-            picker.show_picker()
+        if command == "toggle":
+            picker.toggle_picker()
         return True
 
     GLib.io_add_watch(server.fileno(), GLib.IO_IN, handle_command)
@@ -356,7 +349,7 @@ def create_control_socket(picker):
 
 if __name__ == "__main__":
     daemon_mode = "--daemon" in sys.argv
-    command = "ping" if daemon_mode else "show"
+    command = "ping" if daemon_mode else "toggle"
     if contact_running_picker(command):
         raise SystemExit(0)
 
