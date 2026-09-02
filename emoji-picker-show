@@ -18,4 +18,4 @@ if [[ ! -S "$socket_path" ]]; then
     done
 fi
 
-[[ -S "$socket_path" ]] && printf 'toggle' | "$netcat_command" -U "$socket_path"
+[[ -S "$socket_path" ]] && printf 'show' | "$netcat_command" -U "$socket_path"

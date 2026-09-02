@@ -13,9 +13,7 @@ but renders its own GTK interface instead of opening Rofi.
 - The active category and title follow the scroll position.
 - Click a category icon to jump directly to that section.
 - Click an emoji to type it into the previously focused application.
-- Keeps keyboard focus and the text caret in the original application.
-- Insert several emojis without reopening the picker; use the same shortcut to
-  show or hide it.
+- Insert several emojis without reopening the picker; press `Esc` to hide it.
 - Optional resident mode: GTK and every emoji widget are built once, making
   subsequent openings nearly instant.
 - Automatic English and Spanish interface selection.
@@ -25,7 +23,7 @@ but renders its own GTK interface instead of opening Rofi.
 
 `emoji-picker` is the GTK application. In resident mode it stays hidden in the
 background with its interface preloaded. `emoji-picker-show` is a tiny shell
-client that sends a `toggle` command through a Unix socket. If the resident
+client that sends a `show` command through a Unix socket. If the resident
 process is missing, the client starts it automatically.
 
 Rofimoji itself is not launched. The picker reads the CSV files distributed by
@@ -210,9 +208,8 @@ will be slower because it must build the interface.
 - Click a top-bar icon to jump to its category.
 - Click an emoji to type it into the previously focused application.
 - Keep selecting to insert multiple emojis.
-- Press the configured shortcut again to hide the picker.
-- Keyboard input, including `Esc`, remains in the original application because
-  the picker deliberately does not take keyboard focus.
+- Press `Esc` to hide the picker.
+- `Ctrl+Left` and `Ctrl+Right` jump to the previous or next category.
 
 ## Language
 

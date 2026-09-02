@@ -13,9 +13,7 @@ pero dibuja una interfaz GTK propia en vez de abrir Rofi.
 - La categoría activa y su nombre siguen la posición del scroll.
 - Los iconos superiores permiten saltar directamente a cada sección.
 - Al pulsar un emoji, se escribe en la aplicación que tenía el foco.
-- Mantiene el foco del teclado y la barra de escritura en la aplicación original.
-- Permite insertar varios emojis seguidos; el mismo atajo muestra u oculta el
-  selector.
+- Permite insertar varios emojis seguidos; `Esc` oculta el selector.
 - Modo residente opcional: GTK y los emojis se construyen una sola vez para que
   las siguientes aperturas sean prácticamente instantáneas.
 - Interfaz automática en español e inglés.
@@ -25,7 +23,7 @@ pero dibuja una interfaz GTK propia en vez de abrir Rofi.
 
 `emoji-picker` es la aplicación GTK. En modo residente permanece oculta en
 segundo plano con la interfaz precargada. `emoji-picker-show` es un cliente de
-shell diminuto que envía la orden `toggle` mediante un socket Unix. Si el proceso
+shell diminuto que envía la orden `show` mediante un socket Unix. Si el proceso
 residente no existe, el cliente lo inicia automáticamente.
 
 Rofimoji no se ejecuta. El selector lee los CSV distribuidos por Rofimoji, que
@@ -206,9 +204,8 @@ lenta porque tendrá que construir la interfaz.
 - Pulsa un icono superior para saltar a su categoría.
 - Pulsa un emoji para escribirlo en la aplicación anterior.
 - Sigue seleccionando para insertar varios emojis.
-- Pulsa de nuevo el atajo configurado para ocultar el panel.
-- Las teclas, incluido `Esc`, siguen llegando a la aplicación original porque
-  el selector no toma el foco del teclado.
+- Pulsa `Esc` para ocultar el panel.
+- `Ctrl+Izquierda` y `Ctrl+Derecha` cambian de categoría.
 
 ## Idioma
 
