@@ -91,12 +91,29 @@ scrolledwindow { border: 0; }
     font-size: 25px;
 }
 .emoji:hover, .emoji:focus { background-color: rgba(36, 39, 46, 0.98); }
-scrollbar slider {
-    min-width: 4px;
-    min-height: 30px;
-    border-radius: 4px;
-    background-color: #343840;
+/* Keep overlay hover geometry independent of the desktop GTK theme. */
+scrollbar,
+scrollbar trough {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    margin: 0;
+    padding: 0;
+    transition: none;
 }
+scrollbar slider {
+    min-width: 6px;
+    min-height: 30px;
+    margin: 2px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: #343840;
+    box-shadow: none;
+    transition: none;
+}
+scrollbar slider:hover { background-color: #555b66; }
+scrollbar slider:active { background-color: #777b84; }
 """
 
 
