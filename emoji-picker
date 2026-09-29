@@ -8,6 +8,7 @@ import re
 import socket
 import subprocess
 import sys
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -41,14 +42,27 @@ CATEGORIES = (
 
 CSS = b"""
 window {
-    background-color: rgba(17, 19, 24, 0.97);
-    border: 1px solid #343840;
+    background-color: rgba(35, 39, 46, 0.98);
+    border: 1px solid #3e4452;
     border-radius: 14px;
-    color: #d5d5d5;
+    color: #abb2bf;
 }
 .picker { padding: 14px; }
+.search-box {
+    min-height: 38px;
+    margin-bottom: 6px;
+    padding: 0 12px;
+    color: #d7dae0;
+    caret-color: #61afef;
+    background-color: #1e2227;
+    border: 1px solid #3e4452;
+    border-radius: 10px;
+    box-shadow: none;
+}
+.search-box:focus { border-color: #61afef; }
+.search-box image { color: #7f848e; }
 .categories {
-    background-color: rgba(26, 28, 34, 0.98);
+    background-color: #1e2227;
     border-radius: 10px;
     padding: 5px;
 }
@@ -63,16 +77,17 @@ window {
     font-family: "JetBrainsMono Nerd Font";
     font-size: 18px;
 }
-.category:hover { background-color: rgba(36, 39, 46, 0.98); }
-.category.active-category { background-color: rgba(45, 49, 57, 0.98); }
+.category { color: #abb2bf; }
+.category:hover { color: #d7dae0; background-color: #2c313a; }
+.category.active-category { color: #61afef; background-color: #2c313a; }
 .title {
-    color: #777b84;
+    color: #7f848e;
     font-family: "JetBrainsMono Nerd Font";
     font-size: 11px;
     padding: 8px 2px 4px 2px;
 }
 .section-title {
-    color: #d5d5d5;
+    color: #d7dae0;
     font-family: "JetBrainsMono Nerd Font";
     font-size: 13px;
     font-weight: bold;
@@ -90,7 +105,7 @@ scrolledwindow { border: 0; }
     font-family: "Noto Color Emoji", "JetBrainsMono Nerd Font";
     font-size: 25px;
 }
-.emoji:hover, .emoji:focus { background-color: rgba(36, 39, 46, 0.98); }
+.emoji:hover, .emoji:focus { background-color: #2c313a; }
 /* Keep overlay hover geometry independent of the desktop GTK theme. */
 scrollbar,
 scrollbar trough {
@@ -108,12 +123,12 @@ scrollbar slider {
     padding: 0;
     border: 0;
     border-radius: 4px;
-    background: #343840;
+    background: #3e4452;
     box-shadow: none;
     transition: none;
 }
-scrollbar slider:hover { background-color: #555b66; }
-scrollbar slider:active { background-color: #777b84; }
+scrollbar slider:hover { background-color: #5c6370; }
+scrollbar slider:active { background-color: #61afef; }
 """
 
 
@@ -176,6 +191,11 @@ def load_emojis(file_stem):
     return entries
 
 
+def searchable_text(value):
+    normalized = unicodedata.normalize("NFKD", value.casefold())
+    return "".join(character for character in normalized if not unicodedata.combining(character))
+
+
 class EmojiPicker(Gtk.Window):
     def __init__(self):
         super().__init__(title=translated("Emoji picker", "Selector de emojis"))
@@ -203,6 +223,14 @@ class EmojiPicker(Gtk.Window):
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         outer.get_style_context().add_class("picker")
         self.add(outer)
+
+        self.search_entry = Gtk.SearchEntry()
+        self.search_entry.set_placeholder_text(
+            translated("Search emojis…", "Buscar emojis…")
+        )
+        self.search_entry.get_style_context().add_class("search-box")
+        self.search_entry.connect("search-changed", self.on_search_changed)
+        outer.pack_start(self.search_entry, False, False, 0)
 
         category_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
         category_bar.set_homogeneous(True)
@@ -232,6 +260,9 @@ class EmojiPicker(Gtk.Window):
         self.scroller.add(self.content)
 
         self.sections = []
+        self.emoji_children = []
+        self.flows = []
+        self.search_query = ""
         for _icon, name, file_stem in CATEGORIES:
             section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
             heading = Gtk.Label(label=name, xalign=0)
@@ -245,6 +276,8 @@ class EmojiPicker(Gtk.Window):
             flow.set_max_children_per_line(8)
             flow.set_row_spacing(7)
             flow.set_column_spacing(7)
+            flow.set_filter_func(self.filter_emoji)
+            self.flows.append(flow)
 
             for emoji, description in load_emojis(file_stem):
                 button = Gtk.Button(label=emoji)
@@ -253,6 +286,9 @@ class EmojiPicker(Gtk.Window):
                 button.get_style_context().add_class("emoji")
                 button.connect("clicked", self.insert_emoji, emoji)
                 flow.add(button)
+                child = button.get_parent()
+                child.search_text = searchable_text(f"{emoji} {description}")
+                self.emoji_children.append((child, section))
 
             section.pack_start(flow, False, False, 0)
             self.content.pack_start(section, False, False, 0)
@@ -261,6 +297,29 @@ class EmojiPicker(Gtk.Window):
         self.current_category = 0
         self.set_active_category(0)
         self.scroller.get_vadjustment().connect("value-changed", self.on_scroll_position_changed)
+
+    def on_search_changed(self, entry):
+        self.search_query = searchable_text(entry.get_text().strip())
+        visible_sections = {section: False for section in self.sections}
+
+        for flow in self.flows:
+            flow.invalidate_filter()
+
+        for child, section in self.emoji_children:
+            if self.filter_emoji(child):
+                visible_sections[section] = True
+
+        for section, visible in visible_sections.items():
+            section.set_visible(visible)
+
+        if self.search_query:
+            self.title_label.set_text(translated("Search results", "Resultados de búsqueda"))
+            self.scroller.get_vadjustment().set_value(0)
+        else:
+            self.set_active_category(self.current_category)
+
+    def filter_emoji(self, child):
+        return not self.search_query or self.search_query in child.search_text
 
     def set_active_category(self, index):
         index %= len(CATEGORIES)
@@ -277,6 +336,8 @@ class EmojiPicker(Gtk.Window):
 
     def scroll_to_category(self, index):
         index %= len(CATEGORIES)
+        if self.search_entry.get_text():
+            self.search_entry.set_text("")
         self.set_active_category(index)
 
         def move_to_section():
@@ -334,7 +395,9 @@ class EmojiPicker(Gtk.Window):
     def show_picker(self):
         GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.EXCLUSIVE)
         self.show_all()
+        self.on_search_changed(self.search_entry)
         self.present()
+        self.search_entry.grab_focus()
 
 
 def contact_running_picker(message):
