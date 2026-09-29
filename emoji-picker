@@ -3,6 +3,7 @@
 import glob
 import html
 import importlib.util
+import json
 import os
 import re
 import socket
@@ -196,6 +197,22 @@ def searchable_text(value):
     return "".join(character for character in normalized if not unicodedata.combining(character))
 
 
+@lru_cache(maxsize=1)
+def load_spanish_search_index():
+    data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    candidates = (
+        Path(__file__).resolve().parent / "data" / "emoji-search-es.json",
+        data_home / "emoji-picker" / "emoji-search-es.json",
+    )
+    for path in candidates:
+        try:
+            with open(path, encoding="utf-8") as source:
+                return json.load(source)
+        except (OSError, json.JSONDecodeError):
+            continue
+    return {}
+
+
 class EmojiPicker(Gtk.Window):
     def __init__(self):
         super().__init__(title=translated("Emoji picker", "Selector de emojis"))
@@ -225,9 +242,7 @@ class EmojiPicker(Gtk.Window):
         self.add(outer)
 
         self.search_entry = Gtk.SearchEntry()
-        self.search_entry.set_placeholder_text(
-            translated("Search emojis…", "Buscar emojis…")
-        )
+        self.search_entry.set_placeholder_text("Buscar emojis en español…")
         self.search_entry.get_style_context().add_class("search-box")
         self.search_entry.connect("search-changed", self.on_search_changed)
         outer.pack_start(self.search_entry, False, False, 0)
@@ -259,6 +274,7 @@ class EmojiPicker(Gtk.Window):
         self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.scroller.add(self.content)
 
+        spanish_index = load_spanish_search_index()
         self.sections = []
         self.emoji_children = []
         self.flows = []
@@ -287,7 +303,10 @@ class EmojiPicker(Gtk.Window):
                 button.connect("clicked", self.insert_emoji, emoji)
                 flow.add(button)
                 child = button.get_parent()
-                child.search_text = searchable_text(f"{emoji} {description}")
+                spanish = spanish_index.get(emoji.replace("\ufe0f", ""), "")
+                child.search_text = searchable_text(
+                    f"{emoji} {description} {spanish}"
+                )
                 self.emoji_children.append((child, section))
 
             section.pack_start(flow, False, False, 0)
@@ -313,7 +332,7 @@ class EmojiPicker(Gtk.Window):
             section.set_visible(visible)
 
         if self.search_query:
-            self.title_label.set_text(translated("Search results", "Resultados de búsqueda"))
+            self.title_label.set_text("Resultados de búsqueda")
             self.scroller.get_vadjustment().set_value(0)
         else:
             self.set_active_category(self.current_category)
